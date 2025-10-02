@@ -1,0 +1,71 @@
+---
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: msalehjahromi-dinov3-3gpu-64btt
+      namespace: yn-gpu-workload
+      labels:
+        k8s-user: msalehjahromi
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 60
+      template:
+        spec:
+          nodeSelector:
+            nvidia.com/cuda.runtime.major: "12"
+            nvidia.com/gpu.machine: "DGXH100"
+          securityContext:
+            runAsUser: 271030
+            runAsGroup: 600651
+            fsGroup: 600651
+            supplementalGroups:
+              - 1944259512
+              - 1944285520
+              - 1944385884
+          volumes:
+            - name: shm
+              emptyDir:
+                medium: Memory
+                sizeLimit: '21474836480'  # 20 GB shared memory for efficient GPU communication
+            - name: ifp
+              persistentVolumeClaim:
+                claimName: msalehjahromi-gpu-rsrch7-home-ip-rsrch
+            - name: home
+              persistentVolumeClaim:
+                claimName: msalehjahromi-gpu-home
+          containers:
+            - name: main
+              image: hpcharbor.mdanderson.edu/funct/dinov3@sha256:719eaa5b9e433d3bb070720d215865a92a26263af058b57efb8311c125c64e0e
+              command: ["python3","/rsrch1/ip/msalehjahromi/codes/dinov3-main-v2/dinov3/k8s-run/1_python.py"]
+              args: ["--nproc_per_node=3"]
+              workingDir: "/rsrch1/ip/msalehjahromi"
+              env:
+                - name: HOME
+                  value: "/rsrch1/ip/msalehjahromi"
+                - name: MASTER_ADDR
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: status.podIP  # Use the pod IP for MASTER_ADDR
+                - name: MASTER_PORT
+                  value: "29500"  # Standard port for PyTorch distributed
+                - name: NCCL_DEBUG
+                  value: "INFO"  # Enable NCCL debug logs
+                - name: NCCL_SOCKET_IFNAME
+                  value: "eth0"  # Specify network interface
+                - name: NCCL_IB_DISABLE
+                  value: "1"  # Disable Infiniband if not available
+              volumeMounts:
+                - name: shm
+                  mountPath: "/dev/shm"
+                - name: ifp
+                  mountPath: "/rsrch7/home/ip_rsrch/wulab"
+                - name: home
+                  mountPath: "/rsrch1/ip/msalehjahromi/"
+
+              resources:
+                requests: { nvidia.com/gpu: 3, cpu: "24", memory: "192Gi" }
+                limits:   { nvidia.com/gpu: 3, cpu: "24", memory: "192Gi" }
+                  memory: "512G"
+              imagePullPolicy: IfNotPresent
+          restartPolicy: Never
+    

@@ -1,0 +1,28 @@
+# === Output & run artifacts ===
+output/
+outputs/
+run/
+runs/
+logs/
+checkpoints/
+
+# Match any folder named output*/ (e.g., output21_ALL_..., outputs_tmp, etc.)
+output*/
+outputs*/
+
+# === Model checkpoints (case-insensitive via character classes) ===
+*[Pp][Tt][Hh]
+*[Pp][Tt]
+
+# Common extras (safe to ignore)
+*.ckpt
+*.log
+*.tmp
+*.bak
+.DS_Store
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd

@@ -1,0 +1,50 @@
+FROM nvidia/cuda:12.4.1-base-ubuntu22.04
+
+ENV TZ=America/Chicago \
+    PYTHONUNBUFFERED=1 
+
+RUN apt-get update -y && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo tzdata && \
+    ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime && \
+    echo ${TZ} > /etc/timezone && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest --chmod=755 /uv /usr/bin/uv
+
+ARG USER_ID=${USER_ID}
+ARG USER_NAME=${USER_NAME}
+ARG USER_GID=${USER_GID}
+ARG USER_GROUP=${USER_GROUP}
+
+RUN groupadd -g ${USER_GID} ${USER_GROUP} && \
+    useradd -m -s /bin/bash -u ${USER_ID} -g ${USER_GID} -G sudo -l ${USER_NAME} && \
+    printf "\n\n%s ALL=(ALL) NOPASSWD:ALL\n\n" "${USER_NAME}" >> /etc/sudoers && \
+    mkdir -p /workspace && chown -R ${USER_ID}:${USER_GID} /workspace
+
+USER ${USER_NAME}
+WORKDIR /workspace
+ENV VIRTUAL_ENV=/workspace/venv
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
+
+ENV PATH="/workspace/venv/bin:${PATH}" \
+    UV_NO_CACHE="true"
+
+RUN uv venv /workspace/venv --python 3.10 && \
+    uv pip install -U pip
+
+RUN uv pip install --extra-index-url https://download.pytorch.org/whl/cu117 \
+        'torch==2.0.0+cu117' \
+        'torchvision==0.15.0+cu117'
+
+RUN uv pip install --extra-index-url https://pypi.nvidia.com \
+        'cuml-cu11==25.6.0'
+
+COPY --chown=${USER_ID}:${USER_GID} src/requirements.txt ./
+RUN uv pip install -r requirements.txt
+
+COPY --chown=${USER_ID}:${USER_GID} src /workspace/torchrun-ftn-ddp
+RUN uv pip install -e /workspace/torchrun-ftn-ddp
+
+RUN uv pip install -U setuptools
+
+ENTRYPOINT ["run-finetune-ddp-launcer"]
